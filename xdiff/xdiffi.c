@@ -1085,6 +1085,82 @@ static void xdl_mark_ignorable_regex(xdchange_t *xscr, const xdfenv_t *xe,
 	}
 }
 
+struct xdl_match_pos {
+	long i1, i2;
+};
+
+static int xdl_prefer_context(xdfenv_t *xe)
+{
+	xdfile_t *xdf1 = &xe->xdf1, *xdf2 = &xe->xdf2;
+	struct xdl_match_pos *matches;
+	long n1 = (long)xdf1->nrec, n2 = (long)xdf2->nrec;
+	long i1 = n1, i2 = n2, nr = 0, i;
+	long prev1 = -1, prev2 = -1;
+	size_t alloc_n = (size_t)XDL_MIN(n1, n2);
+
+	matches = xdl_malloc(sizeof(*matches) * (alloc_n ? alloc_n : 1));
+	if (!matches)
+		return -1;
+
+	while (i1 > 0 && i2 > 0) {
+		if (!xdf1->changed[i1 - 1] && !xdf2->changed[i2 - 1]) {
+			matches[nr].i1 = i1 - 1;
+			matches[nr].i2 = i2 - 1;
+			nr++;
+			i1--;
+			i2--;
+			continue;
+		}
+		if (xdf1->changed[i1 - 1]) {
+			while (i1 > 0 && xdf1->changed[i1 - 1])
+				i1--;
+			continue;
+		}
+		if (xdf2->changed[i2 - 1]) {
+			while (i2 > 0 && xdf2->changed[i2 - 1])
+				i2--;
+			continue;
+		}
+	}
+
+	for (i = 0; i < nr / 2; i++) {
+		struct xdl_match_pos tmp = matches[i];
+
+		matches[i] = matches[nr - 1 - i];
+		matches[nr - 1 - i] = tmp;
+	}
+
+	for (i = 0; i < nr; i++) {
+		long cur1 = matches[i].i1;
+		long cur2 = matches[i].i2;
+		long p;
+
+		for (p = prev1 + 1; p < cur1; p++) {
+			if (!xdf1->changed[p] ||
+			    !recs_match(&xdf1->recs[p], &xdf1->recs[cur1]))
+				continue;
+			xdf1->changed[p] = false;
+			xdf1->changed[cur1] = true;
+			cur1 = p;
+			break;
+		}
+		for (p = prev2 + 1; p < cur2; p++) {
+			if (!xdf2->changed[p] ||
+			    !recs_match(&xdf2->recs[p], &xdf2->recs[cur2]))
+				continue;
+			xdf2->changed[p] = false;
+			xdf2->changed[cur2] = true;
+			cur2 = p;
+			break;
+		}
+		prev1 = cur1;
+		prev2 = cur2;
+	}
+
+	xdl_free(matches);
+	return 0;
+}
+
 int xdl_diff(mmfile_t *mf1, mmfile_t *mf2, xpparam_t const *xpp,
 	     xdemitconf_t const *xecfg, xdemitcb_t *ecb) {
 	xdchange_t *xscr;
@@ -1097,6 +1173,7 @@ int xdl_diff(mmfile_t *mf1, mmfile_t *mf2, xpparam_t const *xpp,
 	}
 	if (xdl_change_compact(&xe.xdf1, &xe.xdf2, xpp->flags) < 0 ||
 	    xdl_change_compact(&xe.xdf2, &xe.xdf1, xpp->flags) < 0 ||
+	    ((xpp->flags & XDF_CONTEXT_FIRST) && xdl_prefer_context(&xe) < 0) ||
 	    xdl_build_script(&xe, &xscr) < 0) {
 
 		xdl_free_env(&xe);
