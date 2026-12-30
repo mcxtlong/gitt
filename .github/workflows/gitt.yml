@@ -1,0 +1,51 @@
+name: gitt
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            make
+            diffutils
+            perl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pcre2
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-gettext-runtime
+            mingw-w64-ucrt-x86_64-libiconv
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-expat
+            mingw-w64-ucrt-x86_64-rust
+      - name: Build git.exe
+        shell: msys2 {0}
+        run: |
+          cat >config.mak <<'EOF'
+          NO_OPENSSL = YesPlease
+          DEFAULT_EDITOR = nano
+          EOF
+          make -j"$(nproc)"
+      - name: Rename
+        shell: msys2 {0}
+        run: cp git.exe gitt.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitt
+          path: gitt.exe
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: gitt build ${{ github.run_number }}
+          files: gitt.exe
