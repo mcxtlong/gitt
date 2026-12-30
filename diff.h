@@ -300,6 +300,9 @@ struct diff_options {
 
 	unsigned int interhunkcontext;
 
+	/* Split hunks at every change and share small gaps as context. */
+	int shared_context;
+
 	/* Affects the way detection logic for complete rewrites, renames and
 	 * copies.
 	 */

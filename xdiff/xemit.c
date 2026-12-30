@@ -58,6 +58,8 @@ xdchange_t *xdl_get_hunk(xdchange_t **xscr, xdemitconf_t const *xecfg)
 	max_common = saturating_add(saturating_add(xecfg->ctxlen,
 						   xecfg->ctxlen),
 				    xecfg->interhunkctxlen);
+	if (xecfg->flags & XDL_EMIT_SHARED_CONTEXT)
+		max_common = 0;
 	max_ignorable = xecfg->ctxlen;
 
 	/* remove ignorable changes that are too far before other changes */
@@ -171,6 +173,7 @@ int xdl_emit_diff(xdfenv_t *xe, xdchange_t *xscr, xdemitcb_t *ecb,
 	long s1, s2, e1, e2, lctx;
 	xdchange_t *xch, *xche;
 	long funclineprev = -1;
+	long prev_end1 = -1, prev_end2 = -1;
 	struct func_line func_line = { 0 };
 
 	for (xch = xscr; xch; xch = xche->next) {
@@ -235,7 +238,23 @@ pre_context_calculation:
 		}
 
  post_context_calculation:
+		if (xecfg->flags & XDL_EMIT_SHARED_CONTEXT) {
+			long threshold = 2 * xecfg->ctxlen + xecfg->interhunkctxlen;
+			if (prev_end1 >= 0) {
+				long gap = xch->i1 - prev_end1;
+				if (gap > 0 && gap <= threshold) {
+					s1 = prev_end1;
+					s2 = prev_end2;
+				}
+			}
+		}
 		lctx = xecfg->ctxlen;
+		if ((xecfg->flags & XDL_EMIT_SHARED_CONTEXT) && xche->next) {
+			long gap = xche->next->i1 - (xche->i1 + xche->chg1);
+			long threshold = 2 * xecfg->ctxlen + xecfg->interhunkctxlen;
+			if (gap > 0 && gap <= threshold)
+				lctx = gap;
+		}
 		lctx = XDL_MIN(lctx, (long)xe->xdf1.nrec - (xche->i1 + xche->chg1));
 		lctx = XDL_MIN(lctx, (long)xe->xdf2.nrec - (xche->i2 + xche->chg2));
 
@@ -326,6 +345,9 @@ pre_context_calculation:
 		for (s2 = xche->i2 + xche->chg2; s2 < e2; s2++)
 			if (xdl_emit_record(&xe->xdf2, s2, " ", ecb) < 0)
 				return -1;
+
+		prev_end1 = xche->i1 + xche->chg1;
+		prev_end2 = xche->i2 + xche->chg2;
 	}
 
 	return 0;

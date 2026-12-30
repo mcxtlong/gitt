@@ -52,6 +52,7 @@ extern "C" {
 #define XDL_EMIT_FUNCNAMES (1 << 0)
 #define XDL_EMIT_NO_HUNK_HDR (1 << 1)
 #define XDL_EMIT_FUNCCONTEXT (1 << 2)
+#define XDL_EMIT_SHARED_CONTEXT (1 << 3)
 
 /* merge simplification levels */
 #define XDL_MERGE_MINIMAL 0

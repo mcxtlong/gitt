@@ -4025,6 +4025,8 @@ static void builtin_diff(const char *name_a,
 		xecfg.flags = XDL_EMIT_FUNCNAMES;
 		if (o->flags.funccontext)
 			xecfg.flags |= XDL_EMIT_FUNCCONTEXT;
+		if (o->shared_context)
+			xecfg.flags |= XDL_EMIT_SHARED_CONTEXT;
 		if (pe)
 			xdiff_set_find_func(&xecfg, pe->pattern, pe->cflags);
 
@@ -6115,6 +6117,8 @@ struct option *add_diff_options(const struct option *opts,
 			       PARSE_OPT_NONEG | PARSE_OPT_NOARG, diff_opt_default_prefix),
 		OPT_UNSIGNED(0, "inter-hunk-context", &options->interhunkcontext,
 			     N_("show context between diff hunks up to the specified number of lines")),
+		OPT_BOOL('x', "shared-context", &options->shared_context,
+			 N_("split hunks at every change and share small gaps as context")),
 		OPT_CALLBACK_F(0, "output-indicator-new",
 			       &options->output_indicators[OUTPUT_INDICATOR_NEW],
 			       N_("<char>"),
